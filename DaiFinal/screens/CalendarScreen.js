@@ -8,7 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import {Calendar, LocaleConfig} from 'react-native-calendars';
-import Clipboard from '@react-native-clipboard/clipboard';
+import * as Clipboard from 'expo-clipboard';
 
 LocaleConfig.locales['es'] = {
   monthNames: [
@@ -121,9 +121,9 @@ const CalendarScreen = () => {
     setSelectedDate(day.dateString);
   };
 
-  const copyEventToClipboard = evento => {
+  const copyEventToClipboard = async evento => {
     const eventText = `${evento.titulo}\nTemplo: ${evento.templo}\nHora: ${evento.hora}\nDescripción: ${evento.descripcion}`;
-    Clipboard.setString(eventText);
+    await Clipboard.setStringAsync(eventText);
     Alert.alert('Copiado', 'Información del evento copiada al portapapeles');
   };
 

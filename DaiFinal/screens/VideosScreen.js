@@ -9,7 +9,7 @@ import {
   Dimensions,
 } from 'react-native';
 import Video from 'react-native-video';
-import Clipboard from '@react-native-clipboard/clipboard';
+import * as Clipboard from 'expo-clipboard';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
 const {width: screenWidth} = Dimensions.get('window');
@@ -61,9 +61,9 @@ const VideosScreen = () => {
     },
   ];
 
-  const copiarInformacionVideo = (video) => {
+  const copiarInformacionVideo = async (video) => {
     const videoText = `${video.title}\nTemplo: ${video.templo}\nDescripción: ${video.description}\nDuración: ${video.duracion}`;
-    Clipboard.setString(videoText);
+    await Clipboard.setStringAsync(videoText);
     Alert.alert('Copiado', 'Información del video copiada al portapapeles');
   };
 

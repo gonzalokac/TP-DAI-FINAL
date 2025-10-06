@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
 import Geolocation from 'react-native-geolocation-service';
-import Clipboard from '@react-native-clipboard/clipboard';
+import * as Clipboard from 'expo-clipboard';
 import Video from 'react-native-video';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 
@@ -140,9 +140,9 @@ const MapScreen = ({navigation}) => {
     );
   };
 
-  const copyLocationToClipboard = (templo) => {
+  const copyLocationToClipboard = async (templo) => {
     const locationText = `${templo.title}\n${templo.direccion}\nTeléfono: ${templo.telefono}\n${templo.description}`;
-    Clipboard.setString(locationText);
+    await Clipboard.setStringAsync(locationText);
     Alert.alert('Copiado', 'Información del templo copiada al portapapeles');
   };
 

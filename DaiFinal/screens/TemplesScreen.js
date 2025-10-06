@@ -10,7 +10,7 @@ import {
   FlatList,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import Clipboard from '@react-native-clipboard/clipboard';
+import * as Clipboard from 'expo-clipboard';
 
 const TemplesScreen = () => {
   const [templos, setTemplos] = useState([
@@ -86,9 +86,9 @@ const TemplesScreen = () => {
     Alert.alert('Éxito', 'Comentario agregado correctamente');
   };
 
-  const copiarInformacionTemplo = (templo) => {
+  const copiarInformacionTemplo = async (templo) => {
     const infoText = `${templo.nombre}\n${templo.direccion}\nTeléfono: ${templo.telefono}\nHorarios: ${templo.horarios}\nServicios: ${templo.servicios.join(', ')}`;
-    Clipboard.setString(infoText);
+    await Clipboard.setStringAsync(infoText);
     Alert.alert('Copiado', 'Información del templo copiada al portapapeles');
   };
 
