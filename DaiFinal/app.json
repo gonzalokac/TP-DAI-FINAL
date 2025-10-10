@@ -1,4 +1,31 @@
 {
-  "name": "TemplosJudiosApp",
-  "displayName": "Templos Judíos"
+  "expo": {
+    "name": "Templos Judíos",
+    "slug": "templos-judios",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.templosjudios.app"
+    },
+    "android": {
+      "package": "com.templosjudios.app",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyByB84CazRGsic_hFM4aVRXUdvTQreBvr8"
+        }
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
 }

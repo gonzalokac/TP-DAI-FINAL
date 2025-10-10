@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   View,
   StyleSheet,
@@ -6,9 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import {Calendar, LocaleConfig} from 'react-native-calendars';
 import * as Clipboard from 'expo-clipboard';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+import { getEventos, getTemplosSimple } from '../services/database';
 
 LocaleConfig.locales['es'] = {
   monthNames: [
@@ -53,65 +56,107 @@ LocaleConfig.locales['es'] = {
 };
 LocaleConfig.defaultLocale = 'es';
 
-const CalendarScreen = () => {
+// Colores por templo
+const TEMPLO_COLORS = {
+  1: '#1976d2',   // Templo Libertad - Azul
+  2: '#4CAF50',   // Comunidad Amijai - Verde
+  3: '#FF9800',   // Or Torah - Naranja
+  4: '#9C27B0',   // Jabad Central - Morado
+  5: '#F44336',   // Iona / Ajiezer - Rojo
+  6: '#FF5722',   // Beth El - Naranja Oscuro
+  7: '#607D8B',   // Hebraica - Gris Azulado
+  8: '#8BC34A',   // AMIA - Verde Claro
+  9: '#CDDC39',   // Bet Jail - Lima
+  10: '#673AB7',  // NCI Emanu-El - Morado Profundo
+  11: '#009688',  // Beit Jabad Villa Crespo - Verde Azulado
+};
+
+const CalendarScreen = ({ route }) => {
   const [selectedDate, setSelectedDate] = useState('');
   const [markedDates, setMarkedDates] = useState({});
+  const [eventos, setEventos] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [templosConEventos, setTemplosConEventos] = useState(new Set());
+  const [templosNombres, setTemplosNombres] = useState({});
+  const [highlightedEventId, setHighlightedEventId] = useState(null);
+  const scrollViewRef = useRef(null);
+  const eventRefs = useRef({});
 
-  const eventos = {
-    '2024-01-15': [
-      {
-        id: 1,
-        titulo: 'Kabalat Shabat',
-        templo: 'Templo Libertad',
-        hora: '19:00',
-        descripcion: 'Servicio de bienvenida al Shabat',
-      },
-    ],
-    '2024-01-20': [
-      {
-        id: 2,
-        titulo: 'Clases de Torá',
-        templo: 'Templo Or Torah',
-        hora: '10:00',
-        descripcion: 'Estudio semanal de la Torá',
-      },
-    ],
-    '2024-01-25': [
-      {
-        id: 3,
-        titulo: 'Celebración de Purim',
-        templo: 'Templo Beth El',
-        hora: '18:30',
-        descripcion: 'Fiesta de Purim con comida y música',
-      },
-    ],
-    '2024-02-10': [
-      {
-        id: 4,
-        titulo: 'Servicio de Rosh Hashaná',
-        templo: 'Templo Libertad',
-        hora: '09:00',
-        descripcion: 'Año Nuevo Judío',
-      },
-    ],
-    '2024-02-15': [
-      {
-        id: 5,
-        titulo: 'Celebración de Hanukkah',
-        templo: 'Templo Or Torah',
-        hora: '19:30',
-        descripcion: 'Encendido de velas de Hanukkah',
-      },
-    ],
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    // Si viene una fecha desde MapScreen, seleccionarla automáticamente
+    if (route?.params?.selectedDate) {
+      setSelectedDate(route.params.selectedDate);
+      if (route?.params?.eventoId) {
+        setHighlightedEventId(route.params.eventoId);
+        // Esperar un poco para que se renderice y hacer scroll
+        setTimeout(() => {
+          scrollToEvent(route.params.eventoId);
+        }, 500);
+      }
+    }
+  }, [route?.params?.selectedDate, route?.params?.eventoId]);
+
+  const loadData = async () => {
+    await Promise.all([loadEventos(), loadTemplos()]);
+  };
+
+  const loadTemplos = async () => {
+    try {
+      const data = await getTemplosSimple();
+      const nombresMap = {};
+      data.forEach(templo => {
+        nombresMap[templo.id] = templo.nombre;
+      });
+      setTemplosNombres(nombresMap);
+    } catch (error) {
+      console.error('Error cargando templos:', error);
+    }
+  };
+
+  const loadEventos = async () => {
+    try {
+      setLoading(true);
+      const data = await getEventos();
+      
+      // Organizar eventos por fecha
+      const eventosPorFecha = {};
+      const templosSet = new Set();
+      
+      data.forEach(evento => {
+        const fecha = evento.fecha;
+        if (!eventosPorFecha[fecha]) {
+          eventosPorFecha[fecha] = [];
+        }
+        eventosPorFecha[fecha].push(evento);
+        templosSet.add(evento.templo_id);
+      });
+      
+      setEventos(eventosPorFecha);
+      setTemplosConEventos(templosSet);
+    } catch (error) {
+      console.error('Error cargando eventos:', error);
+      Alert.alert('Error', 'No se pudieron cargar los eventos');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const getMarkedDates = () => {
     const marked = {};
     Object.keys(eventos).forEach(date => {
+      const eventosDelDia = eventos[date];
+      // Obtener colores de los templos que tienen eventos este día
+      const dots = eventosDelDia.map(evento => ({
+        color: TEMPLO_COLORS[evento.templo_id] || '#1976d2',
+      }));
+      
       marked[date] = {
         marked: true,
-        dotColor: '#1976d2',
-        activeOpacity: 0.7,
+        dots: dots.slice(0, 3), // Máximo 3 puntos para no saturar
       };
     });
     return marked;
@@ -122,7 +167,7 @@ const CalendarScreen = () => {
   };
 
   const copyEventToClipboard = async evento => {
-    const eventText = `${evento.titulo}\nTemplo: ${evento.templo}\nHora: ${evento.hora}\nDescripción: ${evento.descripcion}`;
+    const eventText = `${evento.titulo}\nTemplo: ${evento.templo_nombre || evento.templo}${evento.hora ? `\nHora: ${evento.hora}` : ''}${evento.descripcion ? `\nDescripción: ${evento.descripcion}` : ''}`;
     await Clipboard.setStringAsync(eventText);
     Alert.alert('Copiado', 'Información del evento copiada al portapapeles');
   };
@@ -131,16 +176,38 @@ const CalendarScreen = () => {
     return eventos[date] || [];
   };
 
+  const scrollToEvent = (eventoId) => {
+    if (eventRefs.current[eventoId]) {
+      eventRefs.current[eventoId].measureLayout(
+        scrollViewRef.current,
+        (x, y) => {
+          scrollViewRef.current?.scrollTo({ y: y - 20, animated: true });
+        },
+        () => {}
+      );
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <ActivityIndicator size="large" color="#1976d2" />
+        <Text style={styles.loadingText}>Cargando eventos...</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Calendar
         onDayPress={onDayPress}
+        markingType={'multi-dot'}
         markedDates={{
           ...getMarkedDates(),
           [selectedDate]: {
+            ...getMarkedDates()[selectedDate],
             selected: true,
             selectedColor: '#1976d2',
-            selectedTextColor: 'white',
           },
         }}
         theme={{
@@ -148,8 +215,6 @@ const CalendarScreen = () => {
           todayTextColor: '#1976d2',
           dayTextColor: '#2d4150',
           textDisabledColor: '#d9e1e8',
-          dotColor: '#1976d2',
-          selectedDotColor: 'white',
           arrowColor: '#1976d2',
           monthTextColor: '#1976d2',
           indicatorColor: '#1976d2',
@@ -163,21 +228,43 @@ const CalendarScreen = () => {
       />
 
       {selectedDate && (
-        <ScrollView style={styles.eventsContainer}>
+        <ScrollView 
+          ref={scrollViewRef}
+          style={styles.eventsContainer}>
           <Text style={styles.eventsTitle}>
             Eventos del {selectedDate}
           </Text>
           {getEventsForDate(selectedDate).length > 0 ? (
             getEventsForDate(selectedDate).map(evento => (
-              <View key={evento.id} style={styles.eventCard}>
+              <View 
+                key={evento.id}
+                ref={ref => eventRefs.current[evento.id] = ref}
+                style={[
+                  styles.eventCard,
+                  { borderLeftColor: TEMPLO_COLORS[evento.templo_id] || '#1976d2' },
+                  highlightedEventId === evento.id && styles.highlightedEventCard
+                ]}>
                 <Text style={styles.eventTitle}>{evento.titulo}</Text>
-                <Text style={styles.eventTemple}>{evento.templo}</Text>
-                <Text style={styles.eventTime}>Hora: {evento.hora}</Text>
-                <Text style={styles.eventDescription}>
-                  {evento.descripcion}
+                <Text 
+                  style={[
+                    styles.eventTemple,
+                    { color: TEMPLO_COLORS[evento.templo_id] || '#1976d2' }
+                  ]}>
+                  {evento.templo_nombre || evento.templo}
                 </Text>
+                {evento.hora && (
+                  <Text style={styles.eventTime}>Hora: {evento.hora}</Text>
+                )}
+                {evento.descripcion && (
+                  <Text style={styles.eventDescription}>
+                    {evento.descripcion}
+                  </Text>
+                )}
                 <TouchableOpacity
-                  style={styles.copyEventButton}
+                  style={[
+                    styles.copyEventButton,
+                    { backgroundColor: TEMPLO_COLORS[evento.templo_id] || '#1976d2' }
+                  ]}
                   onPress={() => copyEventToClipboard(evento)}>
                   <Text style={styles.copyEventButtonText}>
                     Copiar Evento
@@ -192,6 +279,26 @@ const CalendarScreen = () => {
           )}
         </ScrollView>
       )}
+
+      {/* Leyenda de colores */}
+      <View style={styles.legendContainer}>
+        <Text style={styles.legendTitle}>Templos:</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {Array.from(templosConEventos).sort().map(temploId => (
+            <View key={temploId} style={styles.legendItem}>
+              <View 
+                style={[
+                  styles.legendDot, 
+                  { backgroundColor: TEMPLO_COLORS[temploId] || '#1976d2' }
+                ]} 
+              />
+              <Text style={styles.legendText}>
+                {templosNombres[temploId] || `Templo ${temploId}`}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
     </View>
   );
 };
@@ -201,67 +308,116 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f5f5f5',
   },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#1976d2',
+  },
   eventsContainer: {
     flex: 1,
-    padding: 16,
+    padding: 20,
   },
   eventsTitle: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: 'bold',
     color: '#1976d2',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   eventCard: {
     backgroundColor: 'white',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 12,
+    padding: 20,
+    borderRadius: 12,
+    marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
       height: 2,
     },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 6,
+    borderLeftWidth: 5,
+    borderLeftColor: '#1976d2',
+  },
+  highlightedEventCard: {
+    backgroundColor: '#f0f8ff',
+    borderWidth: 2,
+    borderColor: '#1976d2',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 10,
   },
   eventTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 4,
-  },
-  eventTemple: {
-    fontSize: 14,
-    color: '#1976d2',
-    marginBottom: 4,
-  },
-  eventTime: {
-    fontSize: 14,
-    color: '#666',
     marginBottom: 8,
   },
-  eventDescription: {
-    fontSize: 14,
-    color: '#555',
+  eventTemple: {
+    fontSize: 16,
+    color: '#1976d2',
+    marginBottom: 8,
+    fontWeight: '600',
+  },
+  eventTime: {
+    fontSize: 15,
+    color: '#666',
     marginBottom: 12,
   },
+  eventDescription: {
+    fontSize: 15,
+    color: '#555',
+    marginBottom: 16,
+    lineHeight: 24,
+  },
   copyEventButton: {
-    backgroundColor: '#1976d2',
-    padding: 8,
-    borderRadius: 6,
+    padding: 12,
+    borderRadius: 8,
     alignItems: 'center',
   },
   copyEventButtonText: {
     color: 'white',
     fontWeight: 'bold',
-    fontSize: 12,
+    fontSize: 15,
   },
   noEventsText: {
     fontSize: 16,
     color: '#666',
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 40,
+    fontStyle: 'italic',
+  },
+  legendContainer: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  legendTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 16,
+    paddingVertical: 4,
+  },
+  legendDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginRight: 6,
+  },
+  legendText: {
+    fontSize: 13,
+    color: '#666',
   },
 });
 

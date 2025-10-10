@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   View,
   StyleSheet,
@@ -11,12 +11,17 @@ import {
   TextInput,
   Modal,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
 import Geolocation from 'react-native-geolocation-service';
 import * as Clipboard from 'expo-clipboard';
-import Video from 'react-native-video';
+import { Video } from 'expo-av';
+import YoutubePlayer from 'react-native-youtube-iframe';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import { getTemplos, getComentariosByTemplo, addComentario, updateTemploCoordinates, getProximoEvento } from '../services/database';
+import { geocodeTemplos, getCoordinatesFromAddress } from '../services/geocoding';
+import { getYoutubeVideoId, isYoutubeUrl } from '../utils/youtubeHelper';
 
 const {width: screenWidth, height: screenHeight} = Dimensions.get('window');
 
@@ -28,76 +33,61 @@ const MapScreen = ({navigation}) => {
     longitudeDelta: 0.0421,
   });
 
-  const [templos, setTemplos] = useState([
-    {
-      id: 1,
-      title: 'Templo Libertad',
-      description: 'Sinagoga histórica en el centro de Buenos Aires, fundada en 1897',
-      latitude: -34.6037,
-      longitude: -58.3816,
-      direccion: 'Libertad 769, CABA',
-      telefono: '+54 11 4372-2474',
-      proximoEvento: {
-        titulo: 'Kabalat Shabat',
-        fecha: '2024-01-15',
-        hora: '19:00',
-        descripcion: 'Servicio de bienvenida al Shabat',
-      },
-      video: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      comentarios: [
-        {id: 1, usuario: 'Juan Pérez', texto: 'Hermoso templo con mucha historia. Los servicios son muy emotivos.', fecha: '2024-01-10'},
-        {id: 2, usuario: 'María González', texto: 'Excelente lugar para orar y aprender sobre la tradición judía.', fecha: '2024-01-08'},
-      ],
-    },
-    {
-      id: 2,
-      title: 'Templo Beth El',
-      description: 'Comunidad judía moderna en Palermo con actividades para todas las edades',
-      latitude: -34.5889,
-      longitude: -58.3974,
-      direccion: 'Palermo, CABA',
-      telefono: '+54 11 4833-4343',
-      proximoEvento: {
-        titulo: 'Celebración de Purim',
-        fecha: '2024-01-25',
-        hora: '18:30',
-        descripcion: 'Fiesta de Purim con comida y música',
-      },
-      video: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-      comentarios: [
-        {id: 3, usuario: 'Carlos Rodríguez', texto: 'Muy acogedor y moderno. Las clases de hebreo son excelentes.', fecha: '2024-01-05'},
-      ],
-    },
-    {
-      id: 3,
-      title: 'Templo Or Torah',
-      description: 'Centro comunitario en Belgrano con enfoque en educación y tradición',
-      latitude: -34.5627,
-      longitude: -58.4584,
-      direccion: 'Belgrano, CABA',
-      telefono: '+54 11 4788-1234',
-      proximoEvento: {
-        titulo: 'Clases de Torá',
-        fecha: '2024-01-20',
-        hora: '10:00',
-        descripcion: 'Estudio semanal de la Torá',
-      },
-      video: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-      comentarios: [
-        {id: 4, usuario: 'Ana Martínez', texto: 'Excelentes clases y actividades para toda la familia.', fecha: '2024-01-03'},
-      ],
-    },
-  ]);
-
+  const [templos, setTemplos] = useState([]);
   const [selectedTemplo, setSelectedTemplo] = useState(null);
   const [showTemploModal, setShowTemploModal] = useState(false);
   const [nuevoComentario, setNuevoComentario] = useState('');
   const [nombreUsuario, setNombreUsuario] = useState('');
-  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [comentarios, setComentarios] = useState([]);
+  const [proximoEvento, setProximoEvento] = useState(null);
+  const videoRef = useRef(null);
 
   useEffect(() => {
     requestLocationPermission();
+    loadTemplos();
   }, []);
+
+  const loadTemplos = async () => {
+    try {
+      setLoading(true);
+      const data = await getTemplos();
+      
+      // Intentar obtener coordenadas automáticamente para templos sin ubicación
+      const templosConCoordenadas = await geocodeTemplos(data);
+      
+      // Opcional: Guardar las coordenadas obtenidas en la base de datos
+      // para no tener que hacer geocoding cada vez
+      for (const templo of templosConCoordenadas) {
+        const original = data.find(t => t.id === templo.id);
+        // Si obtuvimos coordenadas nuevas, guardarlas en la DB
+        if (original && !original.latitud && templo.latitud && templo.longitud) {
+          await updateTemploCoordinates(templo.id, templo.latitud, templo.longitud);
+          console.log(`📍 Guardadas coordenadas para: ${templo.nombre}`);
+        }
+      }
+      
+      setTemplos(templosConCoordenadas);
+      
+      // Mostrar cuántos templos tienen ubicación
+      const conUbicacion = templosConCoordenadas.filter(t => t.latitud && t.longitud).length;
+      console.log(`✅ ${conUbicacion} de ${data.length} templos tienen coordenadas`);
+    } catch (error) {
+      console.error('Error cargando templos:', error);
+      Alert.alert('Error', 'No se pudieron cargar los templos');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadComentarios = async (temploId) => {
+    try {
+      const data = await getComentariosByTemplo(temploId);
+      setComentarios(data);
+    } catch (error) {
+      console.error('Error cargando comentarios:', error);
+    }
+  };
 
   const requestLocationPermission = async () => {
     if (Platform.OS === 'android') {
@@ -146,9 +136,23 @@ const MapScreen = ({navigation}) => {
     Alert.alert('Copiado', 'Información del templo copiada al portapapeles');
   };
 
-  const onMarkerPress = (templo) => {
+  const onMarkerPress = async (templo) => {
     setSelectedTemplo(templo);
     setShowTemploModal(true);
+    await Promise.all([
+      loadComentarios(templo.id),
+      loadProximoEvento(templo.id)
+    ]);
+  };
+
+  const loadProximoEvento = async (temploId) => {
+    try {
+      const evento = await getProximoEvento(temploId);
+      setProximoEvento(evento);
+    } catch (error) {
+      console.error('Error cargando próximo evento:', error);
+      setProximoEvento(null);
+    }
   };
 
   const onMapPress = () => {
@@ -156,47 +160,59 @@ const MapScreen = ({navigation}) => {
     setShowTemploModal(false);
   };
 
-  const agregarComentario = () => {
+  const agregarComentario = async () => {
     if (!nuevoComentario.trim() || !nombreUsuario.trim()) {
       Alert.alert('Error', 'Por favor completa todos los campos');
       return;
     }
 
     const nuevoComentarioObj = {
-      id: Date.now(),
+      templo_id: selectedTemplo.id,
       usuario: nombreUsuario,
       texto: nuevoComentario,
       fecha: new Date().toISOString().split('T')[0],
     };
 
-    setTemplos(prevTemplos =>
-      prevTemplos.map(templo =>
-        templo.id === selectedTemplo.id
-          ? {
-              ...templo,
-              comentarios: [...templo.comentarios, nuevoComentarioObj],
-            }
-          : templo,
-      ),
-    );
-
-    setNuevoComentario('');
-    setNombreUsuario('');
-    Alert.alert('Éxito', 'Comentario agregado correctamente');
+    const result = await addComentario(nuevoComentarioObj);
+    
+    if (result) {
+      await loadComentarios(selectedTemplo.id);
+      setNuevoComentario('');
+      setNombreUsuario('');
+      Alert.alert('Éxito', 'Comentario agregado correctamente');
+    } else {
+      Alert.alert('Error', 'No se pudo agregar el comentario');
+    }
   };
 
   const irAlCalendario = () => {
-    setShowTemploModal(false);
-    navigation.navigate('Calendario');
+    if (proximoEvento && proximoEvento.fecha) {
+      setShowTemploModal(false);
+      navigation.navigate('Calendario', { 
+        selectedDate: proximoEvento.fecha,
+        eventoId: proximoEvento.id,
+        temploId: selectedTemplo.id
+      });
+    } else {
+      setShowTemploModal(false);
+      navigation.navigate('Calendario');
+    }
   };
 
-  const reproducirVideo = () => {
-    setIsVideoPlaying(true);
-  };
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <ActivityIndicator size="large" color="#1976d2" />
+        <Text style={styles.loadingText}>Cargando templos...</Text>
+      </View>
+    );
+  }
 
-  const cerrarVideo = () => {
-    setIsVideoPlaying(false);
-  };
+  const templosConCoordenadas = templos.filter(templo => {
+    const lat = templo.latitud || templo.latitude;
+    const lng = templo.longitud || templo.longitude;
+    return lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
+  });
 
   return (
     <View style={styles.container}>
@@ -207,19 +223,30 @@ const MapScreen = ({navigation}) => {
         onPress={onMapPress}
         showsUserLocation={true}
         showsMyLocationButton={true}>
-        {templos.map(templo => (
+        {templosConCoordenadas.map(templo => (
           <Marker
             key={templo.id}
             coordinate={{
-              latitude: templo.latitude,
-              longitude: templo.longitude,
+              latitude: parseFloat(templo.latitud || templo.latitude),
+              longitude: parseFloat(templo.longitud || templo.longitude),
             }}
-            title={templo.title}
-            description={templo.description}
+            title={templo.nombre || templo.title}
+            description={templo.descripcion || templo.description}
             onPress={() => onMarkerPress(templo)}
           />
         ))}
       </MapView>
+
+      {templosConCoordenadas.length === 0 && templos.length > 0 && (
+        <View style={styles.noCoordinatesWarning}>
+          <Text style={styles.warningText}>
+            ⚠️ Los templos no tienen coordenadas válidas
+          </Text>
+          <Text style={styles.warningSubtext}>
+            Agrega latitud y longitud en la base de datos
+          </Text>
+        </View>
+      )}
 
       <Modal
         visible={showTemploModal}
@@ -229,7 +256,7 @@ const MapScreen = ({navigation}) => {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{selectedTemplo?.title}</Text>
+              <Text style={styles.modalTitle}>{selectedTemplo?.nombre || selectedTemplo?.title}</Text>
               <TouchableOpacity onPress={() => setShowTemploModal(false)}>
                 <Icon name="close" size={24} color="#1976d2" />
               </TouchableOpacity>
@@ -238,54 +265,82 @@ const MapScreen = ({navigation}) => {
             <ScrollView style={styles.modalBody}>
               <View style={styles.templeInfo}>
                 <Text style={styles.templeDescription}>
-                  {selectedTemplo?.description}
+                  {selectedTemplo?.descripcion || selectedTemplo?.description}
                 </Text>
                 <Text style={styles.templeAddress}>
-                  📍 {selectedTemplo?.direccion}
+                  {selectedTemplo?.direccion}
                 </Text>
                 <Text style={styles.templePhone}>
-                  📞 {selectedTemplo?.telefono}
+                  {selectedTemplo?.telefono}
                 </Text>
               </View>
 
-              <View style={styles.videoSection}>
-                <Text style={styles.sectionTitle}>Video del Templo</Text>
-                <TouchableOpacity
-                  style={styles.videoThumbnail}
-                  onPress={reproducirVideo}>
-                  <Icon name="play-circle-filled" size={60} color="#1976d2" />
-                  <Text style={styles.playText}>Reproducir Video</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.eventSection}>
-                <Text style={styles.sectionTitle}>Próximo Evento</Text>
-                <View style={styles.eventCard}>
-                  <Text style={styles.eventTitle}>
-                    {selectedTemplo?.proximoEvento.titulo}
-                  </Text>
-                  <Text style={styles.eventDate}>
-                    📅 {selectedTemplo?.proximoEvento.fecha} a las {selectedTemplo?.proximoEvento.hora}
-                  </Text>
-                  <Text style={styles.eventDescription}>
-                    {selectedTemplo?.proximoEvento.descripcion}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.calendarButton}
-                    onPress={irAlCalendario}>
-                    <Icon name="calendar-today" size={20} color="white" />
-                    <Text style={styles.calendarButtonText}>
-                      Ver en Calendario
-                    </Text>
-                  </TouchableOpacity>
+              {selectedTemplo?.video_url && (
+                <View style={styles.videoSection}>
+                  <Text style={styles.sectionTitle}>Video del Templo</Text>
+                  <View style={styles.videoPlayerContainer}>
+                    {isYoutubeUrl(selectedTemplo.video_url) ? (
+                      <YoutubePlayer
+                        height={220}
+                        videoId={getYoutubeVideoId(selectedTemplo.video_url)}
+                        play={false}
+                        webViewStyle={styles.youtubeWebView}
+                        onError={(error) => {
+                          console.log('Error de YouTube:', error);
+                          Alert.alert('Error', 'No se pudo cargar el video de YouTube');
+                        }}
+                      />
+                    ) : (
+                      <Video
+                        ref={videoRef}
+                        source={{ uri: selectedTemplo.video_url }}
+                        style={styles.videoPlayerInline}
+                        useNativeControls
+                        resizeMode="contain"
+                        shouldPlay={false}
+                        onPlaybackStatusUpdate={(status) => {
+                          if (status.error) {
+                            console.log('Error de video:', status.error);
+                            Alert.alert('Error', 'No se pudo cargar el video.');
+                          }
+                        }}
+                      />
+                    )}
+                  </View>
                 </View>
-              </View>
+              )}
+
+              {proximoEvento && (
+                <View style={styles.eventSection}>
+                  <Text style={styles.sectionTitle}>Próximo Evento</Text>
+                  <View style={styles.eventCard}>
+                    <Text style={styles.eventTitle}>
+                      {proximoEvento.titulo}
+                    </Text>
+                    <Text style={styles.eventDate}>
+                      {proximoEvento.fecha} {proximoEvento.hora ? `a las ${proximoEvento.hora}` : ''}
+                    </Text>
+                    {proximoEvento.descripcion && (
+                      <Text style={styles.eventDescription}>
+                        {proximoEvento.descripcion}
+                      </Text>
+                    )}
+                    <TouchableOpacity
+                      style={styles.calendarButton}
+                      onPress={irAlCalendario}>
+                      <Text style={styles.calendarButtonText}>
+                        Ver en Calendario
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               <View style={styles.commentsSection}>
                 <Text style={styles.sectionTitle}>
-                  Comentarios ({selectedTemplo?.comentarios.length})
+                  Comentarios ({comentarios.length})
                 </Text>
-                {selectedTemplo?.comentarios.map(comentario => (
+                {comentarios.map(comentario => (
                   <View key={comentario.id} style={styles.commentCard}>
                     <Text style={styles.commentUser}>{comentario.usuario}</Text>
                     <Text style={styles.commentText}>{comentario.texto}</Text>
@@ -332,31 +387,6 @@ const MapScreen = ({navigation}) => {
         </View>
       </Modal>
 
-      {isVideoPlaying && selectedTemplo && (
-        <Modal
-          visible={isVideoPlaying}
-          animationType="fade"
-          transparent={false}>
-          <View style={styles.videoModal}>
-            <View style={styles.videoHeader}>
-              <Text style={styles.videoTitle}>{selectedTemplo.title}</Text>
-              <TouchableOpacity onPress={cerrarVideo}>
-                <Icon name="close" size={24} color="white" />
-              </TouchableOpacity>
-            </View>
-            <Video
-              source={{uri: selectedTemplo.video}}
-              style={styles.video}
-              controls={true}
-              resizeMode="contain"
-              onError={(error) => {
-                console.log('Error de video:', error);
-                Alert.alert('Error', 'No se pudo cargar el video');
-              }}
-            />
-          </View>
-        </Modal>
-      )}
     </View>
   );
 };
@@ -365,198 +395,233 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#1976d2',
+  },
   map: {
     flex: 1,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'flex-end',
   },
   modalContent: {
     backgroundColor: 'white',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: screenHeight * 0.8,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: screenHeight * 0.85,
+    minHeight: screenHeight * 0.6,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
+    padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+    backgroundColor: '#f8f9fa',
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: 'bold',
     color: '#1976d2',
     flex: 1,
   },
   modalBody: {
     flex: 1,
-    padding: 16,
+    padding: 20,
   },
   templeInfo: {
-    marginBottom: 20,
+    marginBottom: 24,
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    borderRadius: 12,
   },
   templeDescription: {
     fontSize: 16,
     color: '#333',
-    marginBottom: 12,
-    lineHeight: 22,
+    marginBottom: 16,
+    lineHeight: 24,
   },
   templeAddress: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 4,
-  },
-  templePhone: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#666',
     marginBottom: 8,
+    lineHeight: 22,
+  },
+  templePhone: {
+    fontSize: 15,
+    color: '#666',
+    marginBottom: 4,
+    lineHeight: 22,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#1976d2',
-    marginBottom: 12,
+    marginBottom: 16,
+    marginTop: 8,
   },
   videoSection: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
-  videoThumbnail: {
-    height: 120,
-    backgroundColor: '#f0f0f0',
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#e0e0e0',
-    borderStyle: 'dashed',
+  videoPlayerContainer: {
+    backgroundColor: '#000',
+    borderRadius: 12,
+    overflow: 'hidden',
+    width: '100%',
+    height: 220,
   },
-  playText: {
-    marginTop: 8,
-    fontSize: 14,
-    color: '#1976d2',
-    fontWeight: 'bold',
+  youtubeWebView: {
+    borderRadius: 12,
+  },
+  videoPlayerInline: {
+    width: '100%',
+    height: 220,
   },
   eventSection: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   eventCard: {
     backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 8,
-    borderLeftWidth: 4,
+    padding: 18,
+    borderRadius: 12,
+    borderLeftWidth: 5,
     borderLeftColor: '#1976d2',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
   eventTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   eventDate: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#1976d2',
-    marginBottom: 8,
+    marginBottom: 10,
+    fontWeight: '600',
   },
   eventDescription: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#666',
-    marginBottom: 12,
+    marginBottom: 16,
+    lineHeight: 22,
   },
   calendarButton: {
     backgroundColor: '#1976d2',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
     alignSelf: 'flex-start',
   },
   calendarButtonText: {
     color: 'white',
     fontWeight: 'bold',
-    marginLeft: 4,
+    marginLeft: 6,
+    fontSize: 15,
   },
   commentsSection: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
   commentCard: {
     backgroundColor: '#f8f9fa',
-    padding: 12,
-    borderRadius: 6,
-    marginBottom: 8,
+    padding: 16,
+    borderRadius: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
   },
   commentUser: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: 'bold',
     color: '#1976d2',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   commentText: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#333',
-    marginBottom: 4,
+    marginBottom: 8,
+    lineHeight: 22,
   },
   commentDate: {
-    fontSize: 12,
-    color: '#666',
+    fontSize: 13,
+    color: '#999',
   },
   addCommentSection: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
+    marginTop: 20,
+    paddingTop: 20,
+    borderTopWidth: 2,
     borderTopColor: '#e0e0e0',
+    backgroundColor: 'white',
+    borderRadius: 10,
+    padding: 16,
   },
   addCommentTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   input: {
     borderWidth: 1,
     borderColor: '#ddd',
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 12,
-    fontSize: 14,
+    borderRadius: 8,
+    padding: 14,
+    marginBottom: 14,
+    fontSize: 15,
     backgroundColor: 'white',
   },
   textArea: {
-    height: 80,
+    height: 100,
     textAlignVertical: 'top',
   },
   addCommentButton: {
     backgroundColor: '#1976d2',
-    padding: 12,
-    borderRadius: 6,
+    padding: 16,
+    borderRadius: 8,
     alignItems: 'center',
   },
   addCommentButtonText: {
     color: 'white',
     fontWeight: 'bold',
+    fontSize: 16,
   },
   modalFooter: {
-    padding: 16,
+    padding: 20,
     borderTopWidth: 1,
     borderTopColor: '#e0e0e0',
+    backgroundColor: 'white',
   },
   copyButton: {
     backgroundColor: '#1976d2',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 12,
-    borderRadius: 6,
+    padding: 16,
+    borderRadius: 8,
   },
   copyButtonText: {
     color: 'white',
     fontWeight: 'bold',
-    marginLeft: 4,
+    marginLeft: 6,
+    fontSize: 16,
   },
   videoModal: {
     flex: 1,
@@ -578,6 +643,35 @@ const styles = StyleSheet.create({
   video: {
     flex: 1,
     width: screenWidth,
+  },
+  noCoordinatesWarning: {
+    position: 'absolute',
+    top: 20,
+    left: 20,
+    right: 20,
+    backgroundColor: '#fff3cd',
+    padding: 16,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#ffc107',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  warningText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#856404',
+    marginBottom: 4,
+  },
+  warningSubtext: {
+    fontSize: 14,
+    color: '#856404',
   },
 });
 
