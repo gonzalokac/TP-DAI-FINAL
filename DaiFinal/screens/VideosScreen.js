@@ -95,7 +95,6 @@ const VideosScreen = () => {
             <TouchableOpacity
               style={styles.copyButton}
               onPress={() => copiarInformacionVideo(video)}>
-              <Icon name="content-copy" size={20} color="#1976d2" />
               <Text style={styles.copyButtonText}>Copiar</Text>
             </TouchableOpacity>
           </View>
@@ -131,7 +130,7 @@ const VideosScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8fafc',
   },
   centerContent: {
     justifyContent: 'center',
@@ -149,51 +148,57 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   title: {
-    fontSize: 28,
-    fontWeight: 'bold',
+    fontSize: 30,
+    fontWeight: '700',
     color: '#1976d2',
     textAlign: 'center',
-    marginVertical: 20,
+    marginVertical: 24,
+    letterSpacing: 0.5,
   },
   videosContainer: {
     flex: 1,
-    padding: 16,
+    padding: 20,
   },
   videoCard: {
     backgroundColor: 'white',
-    borderRadius: 12,
-    marginBottom: 20,
+    borderRadius: 16,
+    marginBottom: 24,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
-      height: 2,
+      height: 4,
     },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 6,
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 8,
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   videoInfo: {
-    padding: 20,
+    padding: 24,
   },
   videoTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 8,
-    lineHeight: 24,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a202c',
+    marginBottom: 12,
+    lineHeight: 26,
+    letterSpacing: 0.3,
   },
   videoTemplo: {
-    fontSize: 15,
+    fontSize: 16,
     color: '#1976d2',
-    marginBottom: 10,
-    fontWeight: '600',
+    marginBottom: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   videoDescription: {
-    fontSize: 15,
-    color: '#666',
-    marginBottom: 16,
-    lineHeight: 24,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 20,
+    lineHeight: 26,
+    fontWeight: '500',
   },
   videoActions: {
     flexDirection: 'row',
@@ -203,27 +208,38 @@ const styles = StyleSheet.create({
   copyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f0f0f0',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
+    backgroundColor: '#f7fafc',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
   copyButtonText: {
-    marginLeft: 6,
+    marginLeft: 8,
     color: '#1976d2',
-    fontWeight: '600',
-    fontSize: 14,
+    fontWeight: '700',
+    fontSize: 15,
+    letterSpacing: 0.3,
   },
   videoPlayerContainer: {
     width: '100%',
     height: 220,
     backgroundColor: '#000',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   youtubeWebView: {
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   videoPlayer: {
     width: '100%',

@@ -100,7 +100,6 @@ const TemplesScreen = () => {
       <Text style={styles.temploTelefono}>{item.telefono}</Text>
       <View style={styles.temploFooter}>
         <Text style={styles.comentariosCount}>Ver detalles</Text>
-        <Icon name="chevron-right" size={20} color="#1976d2" />
       </View>
     </TouchableOpacity>
   );
@@ -112,13 +111,13 @@ const TemplesScreen = () => {
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => setSelectedTemplo(null)}>
-            <Icon name="arrow-back" size={24} color="#1976d2" />
+            <Text style={styles.backButtonText}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>{selectedTemplo.nombre}</Text>
           <TouchableOpacity
             style={styles.copyButton}
             onPress={() => copiarInformacionTemplo(selectedTemplo)}>
-            <Icon name="content-copy" size={24} color="#1976d2" />
+            <Text style={styles.copyButtonText}>Copiar</Text>
           </TouchableOpacity>
         </View>
 
@@ -140,11 +139,11 @@ const TemplesScreen = () => {
               {Array.isArray(selectedTemplo.servicios) ? (
                 selectedTemplo.servicios.map((servicio, index) => (
                   <Text key={index} style={styles.serviceItem}>
-                    • {servicio}
+                    {servicio}
                   </Text>
                 ))
               ) : (
-                <Text style={styles.serviceItem}>• {selectedTemplo.servicios}</Text>
+                <Text style={styles.serviceItem}>{selectedTemplo.servicios}</Text>
               )}
             </View>
           )}
@@ -215,7 +214,7 @@ const TemplesScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f8fafc',
   },
   centerContent: {
     justifyContent: 'center',
@@ -238,34 +237,39 @@ const styles = StyleSheet.create({
   },
   temploCard: {
     backgroundColor: 'white',
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 16,
+    marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
-      height: 2,
+      height: 4,
     },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 6,
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   temploNombre: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 8,
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1a202c',
+    marginBottom: 12,
+    letterSpacing: 0.5,
   },
   temploDireccion: {
-    fontSize: 15,
-    color: '#666',
-    marginBottom: 6,
-    lineHeight: 22,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 8,
+    lineHeight: 24,
+    fontWeight: '500',
   },
   temploTelefono: {
-    fontSize: 15,
-    color: '#666',
-    marginBottom: 12,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 16,
+    fontWeight: '500',
   },
   temploFooter: {
     flexDirection: 'row',
@@ -274,9 +278,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   comentariosCount: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#1976d2',
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.3,
   },
   header: {
     flexDirection: 'row',
@@ -288,7 +293,18 @@ const styles = StyleSheet.create({
   },
   backButton: {
     marginRight: 16,
-    padding: 4,
+    padding: 8,
+    backgroundColor: '#f0f0f0',
+    borderRadius: 20,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backButtonText: {
+    fontSize: 20,
+    color: '#1976d2',
+    fontWeight: 'bold',
   },
   headerTitle: {
     flex: 1,
@@ -298,7 +314,14 @@ const styles = StyleSheet.create({
   },
   copyButton: {
     marginLeft: 16,
-    padding: 4,
+    padding: 8,
+    backgroundColor: '#1976d2',
+    borderRadius: 8,
+  },
+  copyButtonText: {
+    color: 'white',
+    fontWeight: '600',
+    fontSize: 14,
   },
   detailContainer: {
     flex: 1,
@@ -306,129 +329,168 @@ const styles = StyleSheet.create({
   },
   infoSection: {
     backgroundColor: 'white',
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 16,
+    marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
-      height: 1,
+      height: 2,
     },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 3,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 22,
+    fontWeight: '700',
     color: '#1976d2',
-    marginBottom: 16,
+    marginBottom: 20,
+    letterSpacing: 0.5,
   },
   detailText: {
-    fontSize: 15,
-    color: '#333',
-    marginBottom: 10,
-    lineHeight: 24,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 12,
+    lineHeight: 26,
+    fontWeight: '500',
   },
   detailLabel: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 12,
-    marginBottom: 6,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1a202c',
+    marginTop: 16,
+    marginBottom: 8,
+    letterSpacing: 0.3,
   },
   servicesSection: {
     backgroundColor: 'white',
-    padding: 20,
-    borderRadius: 12,
-    marginBottom: 16,
+    padding: 24,
+    borderRadius: 16,
+    marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
-      height: 1,
+      height: 2,
     },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 3,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   serviceItem: {
-    fontSize: 15,
-    color: '#333',
-    marginBottom: 8,
-    lineHeight: 24,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 12,
+    lineHeight: 26,
+    fontWeight: '500',
+    paddingLeft: 16,
+    borderLeftWidth: 3,
+    borderLeftColor: '#1976d2',
   },
   commentsSection: {
     backgroundColor: 'white',
+    padding: 24,
+    borderRadius: 16,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  comentarioCard: {
+    backgroundColor: '#f7fafc',
     padding: 20,
     borderRadius: 12,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
       height: 1,
     },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.05,
     shadowRadius: 2,
-    elevation: 3,
-  },
-  comentarioCard: {
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
+    elevation: 2,
   },
   comentarioUsuario: {
-    fontSize: 15,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#1976d2',
-    marginBottom: 6,
+    marginBottom: 8,
+    letterSpacing: 0.3,
   },
   comentarioTexto: {
-    fontSize: 15,
-    color: '#333',
-    marginBottom: 8,
-    lineHeight: 22,
+    fontSize: 16,
+    color: '#4a5568',
+    marginBottom: 12,
+    lineHeight: 24,
+    fontWeight: '500',
   },
   comentarioFecha: {
-    fontSize: 13,
-    color: '#999',
+    fontSize: 14,
+    color: '#718096',
+    fontWeight: '500',
   },
   addCommentSection: {
-    marginTop: 20,
-    paddingTop: 20,
+    marginTop: 24,
+    paddingTop: 24,
     borderTopWidth: 2,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: '#e2e8f0',
+    backgroundColor: '#f7fafc',
+    borderRadius: 12,
+    padding: 20,
   },
   addCommentTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 16,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a202c',
+    marginBottom: 20,
+    letterSpacing: 0.3,
   },
   input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 14,
-    marginBottom: 14,
-    fontSize: 15,
+    borderWidth: 2,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    fontSize: 16,
+    backgroundColor: 'white',
+    fontWeight: '500',
   },
   textArea: {
-    height: 100,
+    height: 120,
     textAlignVertical: 'top',
   },
   addCommentButton: {
     backgroundColor: '#1976d2',
-    padding: 16,
-    borderRadius: 8,
+    padding: 18,
+    borderRadius: 12,
     alignItems: 'center',
+    shadowColor: '#1976d2',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   addCommentButtonText: {
     color: 'white',
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 16,
+    letterSpacing: 0.5,
   },
 });
 
