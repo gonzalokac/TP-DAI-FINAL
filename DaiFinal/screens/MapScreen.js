@@ -13,8 +13,9 @@ import {
   Dimensions,
   ActivityIndicator,
 } from 'react-native';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker, PROVIDER_GOOGLE, Circle} from 'react-native-maps';
 import Geolocation from 'react-native-geolocation-service';
+import * as Location from 'expo-location';
 import * as Clipboard from 'expo-clipboard';
 import { Video } from 'expo-av';
 import YoutubePlayer from 'react-native-youtube-iframe';
@@ -22,16 +23,12 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { getTemplos, getComentariosByTemplo, addComentario, updateTemploCoordinates, getProximoEvento } from '../services/database';
 import { geocodeTemplos, getCoordinatesFromAddress } from '../services/geocoding';
 import { getYoutubeVideoId, isYoutubeUrl } from '../utils/youtubeHelper';
+import ENV from '../config/environment';
 
 const {width: screenWidth, height: screenHeight} = Dimensions.get('window');
 
 const MapScreen = ({navigation}) => {
-  const [region, setRegion] = useState({
-    latitude: -34.6037,
-    longitude: -58.3816,
-    latitudeDelta: 0.0922,
-    longitudeDelta: 0.0421,
-  });
+  const [region, setRegion] = useState(ENV.MAP_DEFAULTS.region);
 
   const [templos, setTemplos] = useState([]);
   const [selectedTemplo, setSelectedTemplo] = useState(null);
@@ -41,9 +38,13 @@ const MapScreen = ({navigation}) => {
   const [loading, setLoading] = useState(true);
   const [comentarios, setComentarios] = useState([]);
   const [proximoEvento, setProximoEvento] = useState(null);
+  const [userLocation, setUserLocation] = useState(null);
+  const [gettingLocation, setGettingLocation] = useState(false);
   const videoRef = useRef(null);
 
   useEffect(() => {
+    console.log('🗺️ Google Maps API Key:', ENV.GOOGLE_MAPS_API_KEY ? 'Configurada' : 'No configurada');
+    console.log('📍 Región por defecto:', ENV.MAP_DEFAULTS.region);
     requestLocationPermission();
     loadTemplos();
   }, []);
@@ -90,44 +91,106 @@ const MapScreen = ({navigation}) => {
   };
 
   const requestLocationPermission = async () => {
-    if (Platform.OS === 'android') {
-      try {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          {
-            title: 'Permiso de Ubicación',
-            message: 'La app necesita acceso a tu ubicación para mostrar templos cercanos',
-            buttonNeutral: 'Preguntar después',
-            buttonNegative: 'Cancelar',
-            buttonPositive: 'OK',
-          },
+    try {
+      // Solicitar permisos usando Expo Location
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permisos de Ubicación',
+          'La aplicación necesita permisos de ubicación para mostrar tu posición en el mapa.',
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            { text: 'Configurar', onPress: () => Location.requestForegroundPermissionsAsync() }
+          ]
         );
-        if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-          getCurrentLocation();
-        }
-      } catch (err) {
-        console.warn(err);
+        return;
       }
-    } else {
-      getCurrentLocation();
+
+      // Si los permisos están otorgados, obtener la ubicación
+      await getCurrentLocation();
+    } catch (error) {
+      console.error('Error solicitando permisos:', error);
+      Alert.alert('Error', 'No se pudieron solicitar los permisos de ubicación');
     }
   };
 
-  const getCurrentLocation = () => {
-    Geolocation.getCurrentPosition(
-      position => {
-        setRegion({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          latitudeDelta: 0.0922,
-          longitudeDelta: 0.0421,
-        });
-      },
-      error => {
-        console.log(error.code, error.message);
-      },
-      {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
-    );
+  const getCurrentLocation = async () => {
+    try {
+      setGettingLocation(true);
+      
+      // Usar Expo Location para obtener la ubicación actual
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        timeInterval: ENV.LOCATION_CONFIG.timeout,
+        distanceInterval: ENV.LOCATION_CONFIG.distanceFilter,
+      });
+
+      const userCoords = {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+      
+      setUserLocation(userCoords);
+      setRegion({
+        ...userCoords,
+        latitudeDelta: ENV.MAP_DEFAULTS.region.latitudeDelta,
+        longitudeDelta: ENV.MAP_DEFAULTS.region.longitudeDelta,
+      });
+      
+      setGettingLocation(false);
+      console.log('📍 Ubicación del usuario obtenida:', userCoords);
+      
+      // Mostrar alerta de confirmación
+      Alert.alert(
+        'Ubicación Detectada',
+        `Tu ubicación actual: ${userCoords.latitude.toFixed(6)}, ${userCoords.longitude.toFixed(6)}`,
+        [{ text: 'OK' }]
+      );
+      
+    } catch (error) {
+      setGettingLocation(false);
+      console.error('❌ Error obteniendo ubicación:', error);
+      
+      // Fallback: usar Geolocation si Expo Location falla
+      try {
+        Geolocation.getCurrentPosition(
+          position => {
+            const userCoords = {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            };
+            
+            setUserLocation(userCoords);
+            setRegion({
+              ...userCoords,
+              latitudeDelta: 0.0922,
+              longitudeDelta: 0.0421,
+            });
+            
+            console.log('📍 Ubicación obtenida con fallback:', userCoords);
+          },
+          fallbackError => {
+            console.error('❌ Error en fallback:', fallbackError);
+            Alert.alert(
+              'Error de Ubicación', 
+              'No se pudo obtener tu ubicación. Verifica que tengas activado el GPS y los permisos de ubicación.'
+            );
+          },
+          {
+            enableHighAccuracy: true, 
+            timeout: 15000, 
+            maximumAge: 10000,
+            distanceFilter: 10
+          }
+        );
+      } catch (fallbackError) {
+        Alert.alert(
+          'Error de Ubicación', 
+          'No se pudo obtener tu ubicación. Verifica que tengas activado el GPS y los permisos de ubicación.'
+        );
+      }
+    }
   };
 
   const copyLocationToClipboard = async (templo) => {
@@ -199,6 +262,45 @@ const MapScreen = ({navigation}) => {
     }
   };
 
+  const centrarEnMiUbicacion = async () => {
+    try {
+      setGettingLocation(true);
+      
+      // Obtener ubicación actualizada
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        timeInterval: 5000,
+        distanceInterval: 5,
+      });
+
+      const userCoords = {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+      
+      setUserLocation(userCoords);
+      setRegion({
+        ...userCoords,
+        latitudeDelta: ENV.MAP_DEFAULTS.zoom.close,
+        longitudeDelta: ENV.MAP_DEFAULTS.zoom.close,
+      });
+      
+      setGettingLocation(false);
+      
+      // Mostrar confirmación
+      Alert.alert(
+        'Centrado en tu ubicación',
+        `Latitud: ${userCoords.latitude.toFixed(6)}\nLongitud: ${userCoords.longitude.toFixed(6)}`,
+        [{ text: 'OK' }]
+      );
+      
+    } catch (error) {
+      setGettingLocation(false);
+      console.error('Error centrando en ubicación:', error);
+      Alert.alert('Error', 'No se pudo obtener tu ubicación actual');
+    }
+  };
+
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
@@ -216,13 +318,53 @@ const MapScreen = ({navigation}) => {
 
   return (
     <View style={styles.container}>
+      {/* Indicador de estado de ubicación */}
+      {userLocation && (
+        <View style={styles.locationStatus}>
+          <Text style={styles.locationStatusText}>
+            📍 Ubicación detectada
+          </Text>
+        </View>
+      )}
+      
       <MapView
         provider={PROVIDER_GOOGLE}
         style={styles.map}
         region={region}
         onPress={onMapPress}
         showsUserLocation={true}
-        showsMyLocationButton={true}>
+        showsMyLocationButton={false}
+        userLocationPriority="high"
+        userLocationUpdateInterval={5000}
+        followsUserLocation={false}
+        showsCompass={true}
+        showsScale={true}>
+        {/* Marcador de la ubicación del usuario */}
+        {userLocation && (
+          <Marker
+            coordinate={userLocation}
+            title="Tu ubicación"
+            description="Estás aquí"
+            pinColor="#1976d2"
+          >
+            <View style={styles.userLocationMarker}>
+              <View style={styles.userLocationDot} />
+            </View>
+          </Marker>
+        )}
+
+        {/* Círculo de precisión alrededor de la ubicación del usuario */}
+        {userLocation && (
+          <Circle
+            center={userLocation}
+            radius={100}
+            strokeColor="#1976d2"
+            strokeWidth={2}
+            fillColor="rgba(25, 118, 210, 0.1)"
+          />
+        )}
+
+        {/* Marcadores de templos */}
         {templosConCoordenadas.map(templo => (
           <Marker
             key={templo.id}
@@ -233,9 +375,37 @@ const MapScreen = ({navigation}) => {
             title={templo.nombre || templo.title}
             description={templo.descripcion || templo.description}
             onPress={() => onMarkerPress(templo)}
+            pinColor="#FF6B35"
           />
         ))}
       </MapView>
+
+      {/* Botón flotante para centrar en mi ubicación */}
+      <TouchableOpacity
+        style={styles.myLocationButton}
+        onPress={centrarEnMiUbicacion}
+        disabled={gettingLocation}>
+        {gettingLocation ? (
+          <ActivityIndicator size="small" color="#1976d2" />
+        ) : (
+          <Text style={styles.myLocationButtonText}>📍</Text>
+        )}
+      </TouchableOpacity>
+
+      {/* Botón para mostrar información de ubicación */}
+      {userLocation && (
+        <TouchableOpacity
+          style={styles.infoButton}
+          onPress={() => {
+            Alert.alert(
+              'Información de Ubicación',
+              `Latitud: ${userLocation.latitude.toFixed(6)}\nLongitud: ${userLocation.longitude.toFixed(6)}\n\nTu ubicación está marcada con un punto azul en el mapa.`,
+              [{ text: 'OK' }]
+            );
+          }}>
+          <Text style={styles.infoButtonText}>ℹ️</Text>
+        </TouchableOpacity>
+      )}
 
       {templosConCoordenadas.length === 0 && templos.length > 0 && (
         <View style={styles.noCoordinatesWarning}>
@@ -738,6 +908,95 @@ const styles = StyleSheet.create({
   warningSubtext: {
     fontSize: 14,
     color: '#856404',
+  },
+  myLocationButton: {
+    position: 'absolute',
+    bottom: 30,
+    right: 20,
+    backgroundColor: 'white',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+    borderWidth: 2,
+    borderColor: '#1976d2',
+  },
+  myLocationButtonText: {
+    fontSize: 20,
+  },
+  locationStatus: {
+    position: 'absolute',
+    top: 50,
+    left: 20,
+    right: 20,
+    backgroundColor: 'rgba(25, 118, 210, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  locationStatusText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  userLocationMarker: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#1976d2',
+    borderWidth: 3,
+    borderColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  userLocationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'white',
+  },
+  infoButton: {
+    position: 'absolute',
+    bottom: 30,
+    left: 20,
+    backgroundColor: 'white',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+  },
+  infoButtonText: {
+    fontSize: 20,
   },
 });
 
